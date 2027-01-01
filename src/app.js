@@ -738,7 +738,15 @@
     if (state.live.endpointTried) return;
     state.live.endpointTried = true;
     const payload = await fetchLivePayload();
-    if (!payload) { renderLiveStatus(); return; }
+    if (!payload) {
+      // 首次探测失败（网络抖动等）：30 秒后重试，避免停留在快照模式
+      state.live.endpointTried = false;
+      window.setTimeout(() => {
+        if (!state.live.endpoint) probeLiveEndpoint();
+      }, 30000);
+      renderLiveStatus();
+      return;
+    }
     state.live.endpoint = true;
     state.live.mode = 'live';
     applyLivePayload(payload, { mode: 'live' });
