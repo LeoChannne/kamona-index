@@ -69,12 +69,14 @@ async function req(label, url, { method = 'GET', headers = {}, body, timeout = 3
   });
   console.log(`subdomain enabled: https://${SCRIPT_NAME}.${SUBDOMAIN}.workers.dev`);
 
-  // 立即触发一轮采集
-  console.log('triggering initial collect...');
-  const collect = await req('initial-collect', `https://${SCRIPT_NAME}.${SUBDOMAIN}.workers.dev/api/collect?key=${ADMIN_KEY}`, {
-    method: 'GET',
-    timeout: 120000,
-    retries: 3
-  });
-  console.log('collect result:', JSON.stringify(collect.result || collect).slice(0, 300));
+  // 可选：立即触发采集（workers.dev 在部分网络不可达，失败不影响部署；也可用 Pages 的 /api/refresh 触发）
+  try {
+    console.log('triggering initial collect...');
+    const collect = await req('initial-collect', `https://${SCRIPT_NAME}.${SUBDOMAIN}.workers.dev/api/collect?key=${ADMIN_KEY}`, {
+      method: 'GET', timeout: 120000, retries: 1, okStatus: [200]
+    });
+    console.log('collect result:', JSON.stringify(collect.result || collect).slice(0, 300));
+  } catch (e) {
+    console.log('initial collect skipped (可改用 https://kamona-index.pages.dev/api/refresh 触发):', e.message.slice(0, 120));
+  }
 })().catch(e => { console.error('FATAL:', e.message); process.exit(1); });

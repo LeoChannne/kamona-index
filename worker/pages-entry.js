@@ -388,6 +388,18 @@ export default {
         ctx.waitUntil(proxy('/api/collect?key=' + ADMIN_KEY, { timeout: 120000, retries: 0 }));
         return json({ ok: false, error: 'collecting', retryAfter: 15 }, 503);
       }
+      // 数据超过 5 分钟未更新：先返回缓存，同时后台触发一轮采集
+      if (r.status === 200 && r.data && r.data.generatedAt && Date.now() - Date.parse(r.data.generatedAt) > 5 * 60 * 1000) {
+        ctx.waitUntil(proxy('/api/collect?key=' + ADMIN_KEY, { timeout: 120000, retries: 0 }));
+      }
+      return new Response(JSON.stringify(r.data), {
+        status: r.status,
+        headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, CORS_HEADERS)
+      });
+    }
+
+    if (url.pathname === '/api/refresh') {
+      const r = await proxy('/api/collect?key=' + ADMIN_KEY, { timeout: 120000, retries: 0 });
       return new Response(JSON.stringify(r.data), {
         status: r.status,
         headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, CORS_HEADERS)
