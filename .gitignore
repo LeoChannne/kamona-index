@@ -6,3 +6,9 @@ assets/hero-still.png
 node_modules/
 *.log
 public/
+deployerr.json
+kv_payload.json
+live_check.json
+patchresp.json
+r1.json
+r2.json
