@@ -5,3 +5,4 @@ assets/hero-still.png
 # 临时与依赖
 node_modules/
 *.log
+public/
