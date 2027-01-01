@@ -53,6 +53,7 @@ function walk(dir, base = '') {
 (async () => {
   // Worker 入口源码在 worker/pages-entry.js，部署前拷贝为 public/_worker.js
   mkdirSync('public', { recursive: true });
+  copyFileSync('index.html', join('public', 'index.html'));
   copyFileSync('worker/pages-entry.js', join('public', '_worker.js'));
   const files = walk('public');
   const hasher = await createBLAKE3();

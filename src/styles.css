@@ -888,6 +888,70 @@ html { scrollbar-color: rgba(30, 26, 18, 0.24) transparent; scrollbar-width: thi
 .calc-disclaimer { display: flex; align-items: flex-start; gap: 7px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.65; color: var(--faint); }
 .calc-disclaimer .icon { width: 13px; height: 13px; margin-top: 2px; flex: none; }
 
+/* ---------- 10b. Ammo allocation advisor ---------- */
+.advisor-controls {
+  display: grid; grid-template-columns: 1.15fr 0.85fr 1fr auto auto; gap: 14px;
+  align-items: end; padding: 18px 20px; border-bottom: 1px solid var(--line);
+}
+.advisor-controls .field { margin-bottom: 0; }
+.advisor-controls .select-wrap.grow select { height: 46px; }
+.adv-toggle-field label.chip-toggle { height: 46px; margin-bottom: 0; padding: 0 12px; font-size: 12.5px; }
+.adv-toggle-field input[type="checkbox"] { width: 15px; height: 15px; margin: 0; accent-color: var(--amber); cursor: pointer; }
+.adv-submit-field .btn { height: 46px; }
+.advisor-body { padding: 20px; }
+
+.adv-summary { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.adv-kpi { min-width: 0; padding: 12px 14px; border: 1px solid var(--line); background: var(--bg-soft); }
+.adv-kpi.is-primary { border-color: var(--amber-line); background: var(--amber-soft); }
+.adv-kpi small { display: block; margin-bottom: 5px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+.adv-kpi b {
+  display: block; font-family: var(--font-num); font-size: 24px; font-weight: 600;
+  line-height: 1.15; color: var(--text); white-space: nowrap; font-variant-numeric: tabular-nums;
+}
+.adv-kpi b small { display: inline; margin: 0 0 0 3px; font-family: var(--font-sans); font-size: 11px; font-weight: 400; color: var(--muted); }
+.adv-kpi.up b { color: var(--up); }
+.adv-kpi.down b { color: var(--down); }
+
+.adv-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin: 22px 0 10px; }
+.adv-head h3 { font-size: 15px; font-weight: 700; color: var(--text); }
+.adv-head span { font-size: 11.5px; color: var(--muted); }
+.adv-picks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.adv-card { --rank-color: var(--amber); position: relative; min-width: 0; padding: 14px 15px; border: 1px solid var(--line); background: var(--bg-soft); }
+.adv-card::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px; background: var(--rank-color); }
+.adv-card:nth-child(2) { --rank-color: var(--cat-gun); }
+.adv-card:nth-child(3) { --rank-color: var(--cat-gear); }
+.adv-card-top { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+.adv-rank {
+  display: inline-grid; place-items: center; width: 22px; height: 20px; flex: none;
+  background: var(--rank-color); color: #fff; font-family: var(--font-num); font-size: 11px; font-weight: 600;
+}
+.adv-card-name { font-size: 14px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adv-card-price { display: flex; align-items: baseline; gap: 6px; margin-top: 9px; color: var(--muted); font-size: 11.5px; }
+.adv-card-price b { font-family: var(--font-num); font-size: 17px; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+.adv-card-profit { margin-top: 9px; padding: 9px 11px; border: 1px solid var(--line); background: var(--surface); display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.adv-card-profit > span { font-size: 11.5px; color: var(--muted); }
+.adv-card-profit b { font-family: var(--font-num); font-size: 18px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.adv-card-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 12px; margin-top: 9px; font-size: 11.5px; color: var(--muted); }
+.adv-card-meta b { font-family: var(--font-num); font-weight: 600; color: var(--text-2); font-variant-numeric: tabular-nums; }
+.adv-card-reason { margin-top: 8px; font-size: 11px; line-height: 1.6; color: var(--muted); min-height: 2.2em; }
+.adv-card .btn { margin-top: 10px; width: 100%; height: 34px; font-size: 12px; }
+
+.adv-table-wrap { overflow-x: auto; border: 1px solid var(--line); }
+.adv-table { width: 100%; border-collapse: collapse; min-width: 780px; font-size: 12.5px; }
+.adv-table th, .adv-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; white-space: nowrap; }
+.adv-table th { background: var(--bg-soft); font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: var(--muted); }
+.adv-table tbody tr:last-child td { border-bottom: none; }
+.adv-table tbody tr:hover { background: var(--surface-2); }
+.adv-table .num { text-align: right; font-family: var(--font-num); font-variant-numeric: tabular-nums; }
+.adv-table .name { font-weight: 600; color: var(--text); }
+.adv-table .rank { font-family: var(--font-num); font-weight: 600; color: var(--muted); }
+.adv-table .btn { height: 28px; padding: 0 9px; font-size: 11px; }
+.adv-note { display: flex; align-items: flex-start; gap: 7px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--line); font-size: 11px; line-height: 1.65; color: var(--faint); }
+.adv-note .icon { width: 13px; height: 13px; margin-top: 2px; flex: none; }
+.adv-empty { padding: 36px 20px; text-align: center; border: 1px solid var(--line); background: var(--bg-soft); }
+.adv-empty b { display: block; margin-bottom: 5px; font-size: 15px; color: var(--text-2); }
+.adv-empty p { font-size: 12.5px; color: var(--muted); line-height: 1.7; }
+
 /* ---------- 11. Methodology & footer ---------- */
 .methodology { display: grid; grid-template-columns: minmax(0, 0.78fr) minmax(0, 1.22fr); gap: 40px; padding-top: 52px; padding-bottom: 16px; scroll-margin-top: 84px; }
 .method-intro .eyebrow { margin-bottom: 10px; }
@@ -1196,6 +1260,26 @@ html { scrollbar-color: rgba(30, 26, 18, 0.24) transparent; scrollbar-width: thi
   .watch-main { padding-right: 5px; }
   .hero-tags { font-size: 11.5px; gap: 7px 9px; }
   .hero-tags b { font-size: 14.5px; }
+}
+
+@media (max-width: 1120px) {
+  .advisor-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .adv-submit-field .btn { width: 100%; }
+  .adv-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 820px) {
+  .advisor-controls { grid-template-columns: 1fr 1fr; gap: 10px; padding: 14px; }
+  .adv-toggle-field { grid-column: 1 / -1; }
+  .adv-toggle-field label.chip-toggle { height: 40px; justify-content: center; }
+  .adv-submit-field { grid-column: 1 / -1; }
+  .advisor-body { padding: 14px; }
+  .adv-picks { grid-template-columns: 1fr; }
+}
+@media (max-width: 560px) {
+  .advisor-controls { grid-template-columns: 1fr; }
+  .adv-summary { gap: 8px; }
+  .adv-kpi { padding: 10px 11px; }
+  .adv-kpi b { font-size: 20px; }
 }
 
 /* ---------- 15. Reduced motion ---------- */

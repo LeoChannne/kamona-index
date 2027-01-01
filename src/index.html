@@ -64,6 +64,7 @@
         <a href="#watchlist" class="nav-link" data-nav="watchlist">关注列表</a>
         <a href="#market" class="nav-link" data-nav="market">全部行情</a>
         <a href="#estimator" class="nav-link" data-nav="estimator">投资估算</a>
+        <a href="#advisor" class="nav-link" data-nav="advisor">买弹建议</a>
       </nav>
 
       <div class="topbar-tools">
@@ -376,6 +377,53 @@
         </form>
 
         <div class="card calc-result" id="calcResult" aria-live="polite"></div>
+      </div>
+    </section>
+
+    <section class="container section" id="advisor" aria-labelledby="advisorTitle">
+      <div class="section-head">
+        <div>
+          <div class="eyebrow"><span class="eyebrow-line" aria-hidden="true"></span>AMMO ALLOCATION ENGINE</div>
+          <h2 id="advisorTitle">现在该买什么子弹、买多少</h2>
+          <p class="section-desc">按当前实时采样价与历史波动，在给定预算内测算风险调整后收益，给出子弹优先级、建议买入数量与预计收益。</p>
+        </div>
+        <div class="section-aside">
+          <span class="pulse-badge" id="advisorStamp"><span class="live-dot sm" aria-hidden="true"></span> 每 15 秒同步重算</span>
+        </div>
+      </div>
+
+      <div class="card advisor">
+        <form class="advisor-controls" id="advisorForm" novalidate>
+          <div class="field">
+            <label for="advBudget">可用预算（柯恩币）</label>
+            <div class="input-affix"><span>预算</span><input id="advBudget" type="number" inputmode="numeric" min="1000" max="10000000000" step="10000" value="1000000"></div>
+            <p class="field-error" id="advBudgetError" hidden></p>
+          </div>
+          <div class="field">
+            <label for="advDays">预期持有天数</label>
+            <div class="select-wrap grow"><select id="advDays">
+              <option value="3">3 天 · 短线</option>
+              <option value="7" selected>7 天 · 一周</option>
+              <option value="14">14 天 · 双周</option>
+              <option value="30">30 天 · 中线</option>
+            </select></div>
+          </div>
+          <div class="field">
+            <label for="advMode">策略偏好</label>
+            <div class="select-wrap grow"><select id="advMode">
+              <option value="balanced" selected>均衡 · 收益 / 风险</option>
+              <option value="profit">收益优先 · 容忍波动</option>
+              <option value="safe">稳健优先 · 控制回撤</option>
+            </select></div>
+          </div>
+          <div class="field adv-toggle-field">
+            <label class="chip-toggle is-active" for="advRealOnly"><input type="checkbox" id="advRealOnly" checked><span>仅真实采样</span></label>
+          </div>
+          <div class="field adv-submit-field">
+            <button type="submit" class="btn btn-primary">重新测算</button>
+          </div>
+        </form>
+        <div class="advisor-body" id="advisorBody" aria-live="polite"></div>
       </div>
     </section>
 

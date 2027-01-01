@@ -872,6 +872,7 @@
     renderWatchlist();
     renderTable();
     refreshEstimatorAfterMarket();
+    renderAdvisor();
     updateSyncLabels();
     if (state.searchOpen) renderSearchPanel();
   }
@@ -2396,6 +2397,183 @@
     }
   }
 
+  /* =========================================================
+     9b. 弹药买入机会分析（实时预算分配）
+     ========================================================= */
+  function readAdvisorParams() {
+    const budgetRaw = String(els.advBudget.value).trim();
+    const budget = Number(budgetRaw);
+    let err = '';
+    if (!budgetRaw) err = '请输入可用预算';
+    else if (!Number.isFinite(budget) || budget <= 0) err = '预算需为大于 0 的数字';
+    else if (budget < 1000) err = '预算至少 1,000 柯恩币';
+    else if (budget > 1e10) err = '预算不能超过 100 亿柯恩币';
+    els.advBudgetError.textContent = err;
+    els.advBudgetError.hidden = !err;
+    els.advBudget.classList.toggle('is-invalid', !!err);
+    return {
+      valid: !err, budget,
+      days: clamp(Number(els.advDays.value) || 7, 1, 90),
+      mode: els.advMode.value || 'balanced',
+      realOnly: !!els.advRealOnly.checked
+    };
+  }
+
+  function computeAdvisor(cfg) {
+    const lambda = cfg.mode === 'profit' ? 0.55 : cfg.mode === 'safe' ? 2.2 : 1.15;
+    const pool = ITEMS.filter(item => item.cat === 'ammo' && item.price > 0 && (!cfg.realOnly || item.real));
+    const candidates = [];
+
+    for (const item of pool) {
+      const pr = computeProjection(item, item.price, 1, cfg.days);
+      // 均值-方差效用：预期收益扣除波动风险惩罚；短真实历史再打折
+      const penalty = 0.5 * lambda * pr.sigma * pr.sigma;
+      const histConf = item.real ? clamp((item.historyDays || 1) / 3, 0.55, 1) : 0.6;
+      const edge = (pr.baseRoi - penalty) * histConf;
+      candidates.push({ item, pr, edge, score: edge * 100 });
+    }
+
+    candidates.sort((a, b) => b.edge - a.edge || b.pr.prob - a.pr.prob);
+    const viable = candidates.filter(c => c.edge > 0 && c.pr.expectedPrice > c.item.price);
+    if (!viable.length) return { cfg, picks: [], totalCost: 0, totalProfit: 0, totalRoi: 0, prob: 0, riskScore: 60, candidates };
+
+    // 按「风险调整收益 / 波动」分配权重，单品上限 45%，最多 3 件
+    const top = viable.slice(0, 3);
+    const rawW = top.map(c => Math.max(0.02, c.edge) / Math.max(c.pr.sigma, 0.03));
+    const wSum = rawW.reduce((a, b) => a + b, 0);
+    const weights = rawW.map(w => clamp(w / wSum, 0, 0.45));
+    const wTotal = weights.reduce((a, b) => a + b, 0) || 1;
+
+    let spent = 0;
+    const picks = top.map((c, i) => {
+      const share = cfg.budget * (weights[i] / wTotal);
+      let qty = Math.floor(share / c.item.price / c.item.tick) * c.item.tick;
+      if (qty <= 0) qty = c.item.tick;
+      // 不超预算（最后一档若超出则缩减到可买整数倍）
+      const maxAfford = Math.floor((cfg.budget - spent) / c.item.price / c.item.tick) * c.item.tick;
+      qty = Math.min(qty, Math.max(0, maxAfford));
+      const cost = qty * c.item.price;
+      spent += cost;
+      const profit = c.pr.baseRoi * cost;
+      const reasonParts = [];
+      if (Math.abs(c.pr.r24) >= 0.005) reasonParts.push(`24H ${fmtSignedPct(c.pr.r24)}`);
+      if (Math.abs(c.pr.r7) >= 0.01) reasonParts.push(`7日 ${fmtSignedPct(c.pr.r7)}`);
+      reasonParts.push(`日均波动 ${(c.pr.volDaily * 100).toFixed(2)}%`);
+      if (c.item.real) reasonParts.push(`真实采样 ${c.pr.historyDays.toFixed(1)} 天`);
+      else reasonParts.push('演示行情');
+      return {
+        item: c.item, pr: c.pr, qty, cost, profit, roi: c.pr.baseRoi,
+        prob: c.pr.prob, risk: c.pr.risk, edge: c.edge,
+        reason: reasonParts.join(' · ')
+      };
+    }).filter(x => x.qty > 0);
+
+    const totalCost = picks.reduce((a, x) => a + x.cost, 0);
+    const totalProfit = picks.reduce((a, x) => a + x.profit, 0);
+    const totalRoi = totalCost > 0 ? totalProfit / totalCost : 0;
+    const prob = picks.length ? picks.reduce((a, x) => a + x.prob * x.cost, 0) / totalCost : 0;
+    const riskScore = picks.length ? Math.round(picks.reduce((a, x) => a + x.pr.riskScore * x.cost, 0) / totalCost) : 60;
+    return { cfg, picks, totalCost, totalProfit, totalRoi, prob, riskScore, candidates };
+  }
+
+  function renderAdvisor() {
+    if (!els.advisorBody) return;
+    const cfg = readAdvisorParams();
+    if (!cfg.valid) {
+      els.advisorBody.innerHTML = `<div class="adv-empty"><b>等待输入有效预算</b><p>输入可用柯恩币预算后，将自动按实时行情给出子弹买入组合与数量。</p></div>`;
+      return;
+    }
+
+    const res = computeAdvisor(cfg);
+    const stamp = state.live.endpoint ? '实时采样 · 每 15 秒同步重算' : '采样快照 · 每 15 秒重算';
+    els.advisorStamp.textContent = stamp;
+
+    if (!res.picks.length) {
+      els.advisorBody.innerHTML = `<div class="adv-empty"><b>当前没有明显正期望的子弹</b><p>按 ${cfg.days} 天持有期与「${cfg.mode === 'profit' ? '收益优先' : cfg.mode === 'safe' ? '稳健优先' : '均衡'}」偏好，现有采样价扣除波动风险后暂无划算标的。可缩短持有天数、调整策略或稍后等待新采样。</p></div>`;
+      return;
+    }
+
+    const riskLabel = res.riskScore <= 38 ? '低风险' : res.riskScore <= 62 ? '中等风险' : '高风险';
+    const riskCls = res.riskScore <= 38 ? 'down' : res.riskScore <= 62 ? '' : 'up';
+    const summary = `<div class="adv-summary">
+      <div class="adv-kpi is-primary ${res.totalProfit >= 0 ? 'up' : 'down'}"><small>预计总收益（${cfg.days} 天）</small><b>${res.totalProfit >= 0 ? '+' : ''}${fmtCompact(res.totalProfit)}</b></div>
+      <div class="adv-kpi ${res.totalRoi >= 0 ? 'up' : 'down'}"><small>组合预期收益率</small><b>${fmtSignedPct(res.totalRoi)}</b></div>
+      <div class="adv-kpi"><small>建议投入 / 预算</small><b>${fmtCompact(res.totalCost)}<small>/ ${fmtCompact(cfg.budget)}</small></b></div>
+      <div class="adv-kpi"><small>盈利概率 · 风险</small><b>${(res.prob * 100).toFixed(0)}%<small> · <span class="${riskCls}">${riskLabel}</span></small></b></div>
+    </div>`;
+
+    const cards = res.picks.map((x, i) => `
+      <article class="adv-card">
+        <div class="adv-card-top">
+          <span class="adv-rank">${i + 1}</span>
+          <span class="adv-card-name" title="${esc(x.item.name)}">${esc(x.item.name)}</span>
+          <span class="prov-inline ${x.item.real ? 'is-real' : ''}">${x.item.real ? '采样' : '演示'}</span>
+        </div>
+        <div class="adv-card-price">现价 <b>${fmtNum(x.item.price)}</b> /${x.item.unit} <span class="${pctClass(x.pr.r24)}">${fmtSignedPct(x.pr.r24)} 24H</span></div>
+        <div class="adv-card-profit"><span>预计收益（${cfg.days} 天）</span><b class="${pctClass(x.profit)}">${x.profit >= 0 ? '+' : ''}${fmtCompact(x.profit)}</b></div>
+        <div class="adv-card-meta">
+          <span>建议买 <b>${fmtNum(x.qty)} ${x.item.unit}</b></span>
+          <span>投入 <b>${fmtCompact(x.cost)}</b></span>
+          <span>收益率 <b class="${pctClass(x.roi)}">${fmtSignedPct(x.roi)}</b></span>
+          <span>盈利概率 <b>${(x.prob * 100).toFixed(0)}%</b></span>
+          <span class="${x.risk.key === 'high' ? 'up' : x.risk.key === 'low' ? 'down' : ''}">${x.risk.label}</span>
+        </div>
+        <p class="adv-card-reason">${esc(x.reason)}</p>
+        <button type="button" class="btn btn-ghost" data-adv-use="${esc(x.item.id)}" data-adv-qty="${x.qty}" data-adv-days="${cfg.days}">带入估算器复核</button>
+      </article>`).join('');
+
+    const rows = res.candidates.slice(0, 10).map((c, i) => {
+      const alloc = res.picks.find(x => x.item.id === c.item.id);
+      return `<tr>
+        <td class="rank">${i + 1}</td>
+        <td class="name">${esc(c.item.name)} <span class="prov-inline ${c.item.real ? 'is-real' : ''}">${c.item.real ? '采样' : '演示'}</span></td>
+        <td class="num">${fmtNum(c.item.price)}</td>
+        <td class="num ${pctClass(c.pr.r24)}">${fmtSignedPct(c.pr.r24)}</td>
+        <td class="num">${(c.pr.volDaily * 100).toFixed(2)}%</td>
+        <td class="num ${pctClass(c.pr.baseRoi)}">${fmtSignedPct(c.pr.baseRoi)}</td>
+        <td class="num">${alloc ? fmtNum(alloc.qty) + ' ' + c.item.unit : '—'}</td>
+        <td class="num ${pctClass(c.edge)}">${fmtSignedPct(c.edge)}</td>
+        <td class="num"><button type="button" class="btn btn-ghost" data-adv-use="${esc(c.item.id)}" data-adv-qty="${alloc ? alloc.qty : c.item.qty}" data-adv-days="${cfg.days}">估算</button></td>
+      </tr>`;
+    }).join('');
+
+    els.advisorBody.innerHTML = `
+      ${summary}
+      <div class="adv-head"><h3>优先买入组合（预算内最优分配）</h3><span>收益 = 风险调整后期望值 · 单品上限 45% 预算</span></div>
+      <div class="adv-picks">${cards}</div>
+      <div class="adv-head"><h3>子弹机会排行 Top 10</h3><span>按风险调整后边际收益排序 · 数量为预算内建议值</span></div>
+      <div class="adv-table-wrap"><table class="adv-table">
+        <thead><tr><th>#</th><th>子弹</th><th class="num">现价</th><th class="num">24H</th><th class="num">日均波动</th><th class="num">${cfg.days}日预期涨幅</th><th class="num">建议数量</th><th class="num">风险调整分</th><th class="num">操作</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table></div>
+      <p class="adv-note">${icon('i-info')}<span>测算基于实时采样价、历史动量与均值回归模型，未计入版本更新、活动、限购与流动性冲击；联系人价为演示参考，组合按市场价建仓。预期收益并非保证，不构成投资建议。</span></p>`;
+  }
+
+  function applyAdvisorToEstimator(id, qty, days) {
+    const item = ITEM_MAP.get(id);
+    if (!item) return;
+    setupEstimatorForItem(id, { resetPrice: false, resetQty: false, resetDays: false });
+    els.estBuyPrice.value = String(item.price);
+    els.estQty.value = String(Math.max(1, Number(qty) || item.qty));
+    els.estDays.value = String(clamp(Number(days) || 7, 1, 90));
+    updateDaysUI();
+    refreshEstimatorAfterInput();
+    document.getElementById('estimator').scrollIntoView({ behavior: prefersReducedMotion ? 'auto' : 'smooth' });
+    showToast(`已带入 ${item.name} · ${els.estQty.value} ${item.unit}`, 'i-calc');
+  }
+
+  function bindAdvisor() {
+    if (!els.advisorForm) return;
+    els.advisorForm.addEventListener('submit', e => { e.preventDefault(); renderAdvisor(); });
+    [els.advBudget, els.advDays, els.advMode, els.advRealOnly].forEach(el => {
+      if (el) el.addEventListener(el.type === 'checkbox' || el.tagName === 'SELECT' ? 'change' : 'input', renderAdvisor);
+    });
+    els.advisorBody.addEventListener('click', e => {
+      const btn = e.target.closest('[data-adv-use]');
+      if (btn) applyAdvisorToEstimator(btn.dataset.advUse, btn.dataset.advQty, btn.dataset.advDays);
+    });
+  }
+
   function bindEstimator() {
     els.estItem.addEventListener('change', () => {
       setupEstimatorForItem(els.estItem.value, { resetPrice: true, resetQty: true, resetDays: false });
@@ -2510,7 +2688,7 @@
   }
 
   function updateActiveNav() {
-    const ids = ['overview', 'watchlist', 'market', 'estimator'];
+    const ids = ['overview', 'watchlist', 'market', 'estimator', 'advisor'];
     let active = 'overview';
     const trigger = 150;
     for (const id of ids) {
@@ -2561,6 +2739,7 @@
     bindSearch();
     bindTable();
     bindEstimator();
+    bindAdvisor();
     syncPlaceholder();
 
     els.backTop = $('#backTop');
@@ -2667,6 +2846,14 @@
       estSection: $('#estimator'),
       calcForm: $('#calcForm'),
       calcResult: $('#calcResult'),
+      advisorForm: $('#advisorForm'),
+      advisorBody: $('#advisorBody'),
+      advisorStamp: $('#advisorStamp'),
+      advBudget: $('#advBudget'),
+      advBudgetError: $('#advBudgetError'),
+      advDays: $('#advDays'),
+      advMode: $('#advMode'),
+      advRealOnly: $('#advRealOnly'),
       calcSubmit: $('#calcSubmit'),
       calcReset: $('#calcReset'),
       estItem: $('#estItem'),
