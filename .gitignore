@@ -1,0 +1,7 @@
+# 工作区元数据
+.workbuddy/
+# 未使用的生成源图（体积大且页面已不再引用）
+assets/hero-still.png
+# 临时与依赖
+node_modules/
+*.log
